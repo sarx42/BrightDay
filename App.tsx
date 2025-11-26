@@ -3,7 +3,6 @@ import {
   Sun, 
   CloudRain, 
   Sparkles,
-  Award,
   Calendar as CalendarIcon,
   Trash2,
   ChevronRight,
@@ -13,15 +12,13 @@ import {
   Frown,
   Zap,
   Coffee,
-  Leaf,
-  Flower,
-  Sprout,
-  Trees,
   Wind,
   PenLine,
-  Shuffle
+  Shuffle,
+  Download,
+  Cloud
 } from 'lucide-react';
-import { BarChart, Bar, XAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, Tooltip as RechartsTooltip, ResponsiveContainer, Cell } from 'recharts';
 
 import { AppData, Tab, LogStatus, DailyEntry } from './types';
 import { QUOTES, SUCCESS_MESSAGES, SLIP_MESSAGES } from './constants';
@@ -47,6 +44,9 @@ const App: React.FC = () => {
   const [randomGratitude, setRandomGratitude] = useState<string | null>(null);
   const [isEditingHabit, setIsEditingHabit] = useState(false);
   const [tempHabitName, setTempHabitName] = useState("");
+  
+  // Watering Animation State
+  const [isWatering, setIsWatering] = useState(false);
 
   // -- Helpers --
   const getTodayISO = () => new Date().toISOString().split('T')[0];
@@ -56,22 +56,6 @@ const App: React.FC = () => {
     if (hour < 12) return "Good Morning";
     if (hour < 18) return "Good Afternoon";
     return "Good Evening";
-  };
-
-  const getGrowthIcon = (streak: number) => {
-      if (streak === 0) return <Leaf size={20} className="text-stone-400" />;
-      if (streak < 3) return <Sprout size={20} className="text-green-500 animate-bounce-soft" />;
-      if (streak < 7) return <Flower size={20} className="text-rose-400 animate-pulse" />;
-      if (streak < 14) return <Flower size={20} className="text-purple-400 animate-pulse" />;
-      return <Trees size={20} className="text-emerald-600 animate-bounce-soft" />;
-  };
-
-  const getGrowthLabel = (streak: number) => {
-      if (streak === 0) return "Plant a seed";
-      if (streak < 3) return "It's sprouting!";
-      if (streak < 7) return "Blooming nicely";
-      if (streak < 14) return "Growing strong";
-      return "A full garden!";
   };
 
   // -- Effects --
@@ -130,6 +114,14 @@ const App: React.FC = () => {
 
     const list = status === 'success' ? SUCCESS_MESSAGES : SLIP_MESSAGES;
     setFeedback(list[Math.floor(Math.random() * list.length)]);
+    
+    // Trigger Watering Animation on Success AND Navigate to Garden
+    if (status === 'success') {
+        setCurrentTab(Tab.GARDEN); // Go to garden page
+        setIsWatering(true);
+        setTimeout(() => setIsWatering(false), 4000);
+    }
+
     setTimeout(() => setFeedback(null), 3000);
   };
 
@@ -191,12 +183,44 @@ const App: React.FC = () => {
       setIsEditingHabit(false);
   };
 
+  const handleExportData = () => {
+    const entries = (Object.values(data.entries) as DailyEntry[]).sort((a, b) => a.date.localeCompare(b.date));
+    
+    if (entries.length === 0) {
+      alert("No data to export yet!");
+      return;
+    }
+
+    const headers = ["Date", "Status", "Mood", "Gratitude"];
+    const csvContent = [
+      headers.join(","),
+      ...entries.map(e => {
+        const status = e.status || "";
+        const mood = e.mood || "";
+        const gratitude = e.gratitude ? `"${e.gratitude.replace(/"/g, '""')}"` : ""; // Escape quotes
+        return `${e.date},${status},${mood},${gratitude}`;
+      })
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `brightday_export_${getTodayISO()}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const calculateCurrentStreak = () => calculateStreak(data.entries);
+
   // -- Components --
 
   const renderHome = () => {
     const today = getTodayISO();
     const todayEntry = data.entries[today];
-    const streak = calculateStreak(data.entries);
+    // We pass streak to TabNavigation now, not rendering it here
     const quote = QUOTES[Math.floor(Math.random() * QUOTES.length)];
 
     const moods = [
@@ -256,15 +280,10 @@ const App: React.FC = () => {
                 <p className="text-stone-500 mt-1">Ready to grow today?</p>
             </div>
             
-            {/* Growth Garden Badge */}
-            <div className="flex flex-col items-end gap-1.5">
-                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full shadow-sm transition-all duration-500 bg-white border border-stone-100`}>
-                    {getGrowthIcon(streak)}
-                    <span className="font-heading font-bold text-sm text-stone-700">{streak} Days</span>
-                </div>
-                <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wide pr-1">
-                    {getGrowthLabel(streak)}
-                </span>
+            {/* Simple Date Badge */}
+            <div className="bg-white border border-stone-100 shadow-sm rounded-2xl px-4 py-2 text-center">
+                 <p className="text-xs font-bold text-stone-400 uppercase tracking-wider">{new Date().toLocaleDateString('en-US', { month: 'short' })}</p>
+                 <p className="text-xl font-heading font-bold text-stone-800">{new Date().getDate()}</p>
             </div>
         </div>
 
@@ -301,7 +320,7 @@ const App: React.FC = () => {
             ) : (todayEntry?.status) ? (
                 <div className="bg-stone-100 p-8 rounded-3xl text-center border border-stone-200">
                     <h3 className="text-xl font-bold text-stone-700 mb-2">You're all set for today!</h3>
-                    <p className="text-stone-500 mb-6">Come back tomorrow to keep the garden growing.</p>
+                    <p className="text-stone-500 mb-6">Your garden is growing nicely.</p>
                     <button 
                         onClick={() => setIsCheerOpen(true)}
                         className="bg-white text-stone-600 px-6 py-3 rounded-full font-semibold shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 mx-auto"
@@ -319,7 +338,7 @@ const App: React.FC = () => {
                         <div className="flex items-center justify-between">
                             <div className="text-left">
                                 <h3 className="font-heading font-bold text-amber-900 text-xl">I Did It!</h3>
-                                <p className="text-amber-800/70 text-sm mt-1">Nurtured my habit</p>
+                                <p className="text-amber-800/70 text-sm mt-1">Water my habit garden</p>
                             </div>
                             <div className="w-12 h-12 bg-white/50 rounded-full flex items-center justify-center text-amber-600">
                                 <Sun size={28} />
@@ -414,6 +433,139 @@ const App: React.FC = () => {
       </div>
     );
   };
+
+  const renderGarden = () => {
+    const streak = calculateCurrentStreak();
+    const isSeed = streak === 0;
+    const isSprout = streak > 0 && streak < 3;
+    const isGrowing = streak >= 3 && streak < 7;
+    const isTree = streak >= 7;
+
+    return (
+        <div className="fixed inset-0 z-0 flex flex-col bg-sky-200 animate-in fade-in duration-700">
+             {/* SKY SECTION */}
+             <div className="flex-1 relative overflow-hidden">
+                <div className="absolute top-10 right-10 text-amber-300 animate-[spin_10s_linear_infinite]">
+                    <Sun size={80} fill="currentColor" strokeWidth={0} />
+                </div>
+                <div className="absolute top-20 left-10 text-white/60 animate-[bounce_8s_infinite]">
+                    <Cloud size={60} fill="currentColor" />
+                </div>
+                <div className="absolute top-32 right-32 text-white/40 animate-[bounce_12s_infinite]">
+                    <Cloud size={40} fill="currentColor" />
+                </div>
+
+                {/* Watering Can Animation - Floating big */}
+                {isWatering && (
+                    <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20 transition-all duration-500">
+                         <div className="text-9xl animate-[gentle-bounce_0.8s_infinite] origin-top-right rotate-[-20deg]">
+                             🚿
+                         </div>
+                         <div className="absolute top-[80px] left-[-20px] flex flex-col gap-2">
+                             <span className="text-4xl animate-[bounce_0.4s_infinite] text-blue-400">💧</span>
+                             <span className="text-4xl animate-[bounce_0.5s_infinite] text-blue-400 delay-75">💧</span>
+                             <span className="text-4xl animate-[bounce_0.6s_infinite] text-blue-400 delay-150">💧</span>
+                         </div>
+                    </div>
+                )}
+             </div>
+
+             {/* SOIL SECTION */}
+             <div className="h-1/2 bg-[#5d4037] relative w-full border-t-8 border-[#4e342e]">
+                 {/* Soil Texture Dots */}
+                 <div className="absolute inset-0 opacity-20" style={{backgroundImage: 'radial-gradient(#8d6e63 1px, transparent 1px)', backgroundSize: '20px 20px'}}></div>
+                 
+                 {/* MAIN PLANT SVG */}
+                 <div className="absolute left-1/2 -top-[160px] -translate-x-1/2 w-80 h-[320px] pointer-events-none">
+                     <svg viewBox="0 0 100 200" className="w-full h-full overflow-visible">
+                        {/* UNDERGROUND ROOTS */}
+                        <g className="transition-all duration-1000">
+                            <path 
+                                d="M50 100 Q 50 130 50 150" 
+                                stroke="#a1887f" 
+                                strokeWidth={isSeed ? "0" : "2"} 
+                                fill="none"
+                                className="transition-all duration-1000 delay-500"
+                            />
+                             <path 
+                                d="M50 120 Q 30 130 35 150" 
+                                stroke="#a1887f" 
+                                strokeWidth={isGrowing || isTree ? "1.5" : "0"} 
+                                fill="none"
+                                className="transition-all duration-1000 delay-700"
+                            />
+                            <path 
+                                d="M50 120 Q 70 130 65 150" 
+                                stroke="#a1887f" 
+                                strokeWidth={isGrowing || isTree ? "1.5" : "0"} 
+                                fill="none"
+                                className="transition-all duration-1000 delay-700"
+                            />
+                        </g>
+
+                        {/* SEED */}
+                        <circle 
+                            cx="50" 
+                            cy={isSeed ? "110" : "100"} 
+                            r={isSeed ? "6" : "0"}
+                            fill="#fcd34d"
+                            className="transition-all duration-1000"
+                        />
+
+                        {/* ABOVE GROUND PLANT */}
+                        {/* Sprout Stem */}
+                        <path 
+                            d="M50 100 Q 50 60 40 50" 
+                            stroke="#4ade80" 
+                            strokeWidth="4" 
+                            fill="none" 
+                            strokeLinecap="round"
+                            className={`transition-all duration-1000 origin-bottom ${!isSeed ? 'scale-y-100' : 'scale-y-0'}`}
+                        />
+                         <path 
+                            d="M50 100 Q 50 70 60 60" 
+                            stroke="#4ade80" 
+                            strokeWidth="4" 
+                            fill="none" 
+                            strokeLinecap="round"
+                            className={`transition-all duration-1000 origin-bottom delay-200 ${isGrowing || isTree ? 'scale-y-100' : 'scale-y-0'}`}
+                        />
+                        
+                        {/* Leaves */}
+                        <path 
+                             d="M40 50 Q 20 40 20 60 Q 30 70 40 50"
+                             fill="#22c55e"
+                             className={`transition-all duration-1000 delay-300 ${!isSeed ? 'opacity-100' : 'opacity-0 scale-0'}`}
+                        />
+                        <path 
+                             d="M60 60 Q 80 50 80 70 Q 70 80 60 60"
+                             fill="#22c55e"
+                             className={`transition-all duration-1000 delay-500 ${isGrowing || isTree ? 'opacity-100' : 'opacity-0 scale-0'}`}
+                        />
+
+                        {/* Flower/Fruits for Tree Stage */}
+                        <circle cx="40" cy="50" r="5" fill="#fb7185" className={`transition-all duration-1000 delay-700 ${isGrowing || isTree ? 'opacity-100' : 'opacity-0'}`} />
+                        <circle cx="60" cy="60" r="6" fill="#fbbf24" className={`transition-all duration-1000 delay-1000 ${isTree ? 'opacity-100' : 'opacity-0'}`} />
+                     </svg>
+                 </div>
+
+                 {/* Stats on Soil */}
+                 <div className="absolute bottom-32 w-full text-center text-stone-300/60 font-mono text-sm">
+                     <p>ROOT SYSTEM HEALTH: {streak > 0 ? 'HEALTHY' : 'DORMANT'}</p>
+                     <p className="text-xs mt-1">DEPTH: {streak * 10}mm</p>
+                 </div>
+             </div>
+             
+             {/* Back Button (Floating) */}
+             <button 
+                onClick={() => setCurrentTab(Tab.HOME)}
+                className="absolute top-6 left-6 bg-white/30 backdrop-blur-md p-3 rounded-full text-stone-800 hover:bg-white/50 transition-colors z-50"
+             >
+                <ChevronRight className="rotate-180" size={24} />
+             </button>
+        </div>
+    );
+  }
 
   const renderInsights = () => {
     // Generate last 7 days data for chart
@@ -569,7 +721,7 @@ const App: React.FC = () => {
              <Heart size={40} fill="currentColor" />
           </div>
           <h2 className="text-2xl font-heading font-bold text-stone-800 mb-2">BrightDay</h2>
-          <p className="text-stone-500 mb-12">Version 2.5</p>
+          <p className="text-stone-500 mb-12">Version 2.7</p>
           
           <div className="w-full max-w-xs space-y-4">
                {/* Habit Customization */}
@@ -598,6 +750,14 @@ const App: React.FC = () => {
                   <span>Notifications</span>
                   <ChevronRight size={18} />
               </button>
+
+              <button 
+                onClick={handleExportData}
+                className="w-full bg-white border border-stone-200 p-4 rounded-xl flex items-center justify-between text-stone-600 hover:bg-stone-50 transition-colors"
+              >
+                  <span className="flex items-center gap-2"><Download size={18} /> Export Data (CSV)</span>
+                  <ChevronRight size={18} />
+              </button>
               
               <button 
                 onClick={() => {
@@ -617,29 +777,37 @@ const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#fafaf9] text-stone-800 selection:bg-amber-100">
         <div className="max-w-md mx-auto min-h-screen relative flex flex-col">
-            {/* Top Navigation / Brand */}
-            <header className="px-6 pt-6 pb-2 flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                    <div className="bg-amber-400 p-1.5 rounded-lg text-white">
-                        <Sun size={18} fill="currentColor" />
+            {/* Top Navigation / Brand (Hidden in Garden Mode) */}
+            {currentTab !== Tab.GARDEN && (
+                <header className="px-6 pt-6 pb-2 flex justify-between items-center">
+                    <div className="flex items-center gap-2">
+                        <div className="bg-amber-400 p-1.5 rounded-lg text-white">
+                            <Sun size={18} fill="currentColor" />
+                        </div>
+                        <span className="font-heading font-bold text-lg text-stone-700 tracking-tight">BrightDay</span>
                     </div>
-                    <span className="font-heading font-bold text-lg text-stone-700 tracking-tight">BrightDay</span>
-                </div>
-                <button 
-                    onClick={() => setIsCheerOpen(true)}
-                    className="w-10 h-10 bg-white rounded-full shadow-sm flex items-center justify-center text-stone-400 hover:text-amber-500 transition-colors"
-                >
-                    <Sparkles size={20} />
-                </button>
-            </header>
+                    <button 
+                        onClick={() => setIsCheerOpen(true)}
+                        className="w-10 h-10 bg-white rounded-full shadow-sm flex items-center justify-center text-stone-400 hover:text-amber-500 transition-colors"
+                    >
+                        <Sparkles size={20} />
+                    </button>
+                </header>
+            )}
 
             <main className="flex-1 px-4">
                 {currentTab === Tab.HOME && renderHome()}
                 {currentTab === Tab.INSIGHTS && renderInsights()}
                 {currentTab === Tab.SETTINGS && renderSettings()}
+                {currentTab === Tab.GARDEN && renderGarden()}
             </main>
 
-            <TabNavigation currentTab={currentTab} setTab={setCurrentTab} />
+            <TabNavigation 
+                currentTab={currentTab} 
+                setTab={setCurrentTab} 
+                streak={calculateCurrentStreak()}
+                isWatering={isWatering}
+            />
 
             <CheerModal 
                 isOpen={isCheerOpen} 

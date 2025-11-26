@@ -18,6 +18,7 @@ export enum Tab {
   HOME = 'HOME',
   INSIGHTS = 'INSIGHTS',
   SETTINGS = 'SETTINGS',
+  GARDEN = 'GARDEN',
 }
 
 export interface Quote {
